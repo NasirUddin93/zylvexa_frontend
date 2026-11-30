@@ -1,0 +1,44 @@
+# Production service for the Contabo VPS (/opt/zylvexa/app).
+# The image tag is pinned per deployment by the deploy workflow via IMAGE_TAG.
+name: zylvexa
+
+services:
+  web:
+    image: ghcr.io/${GHCR_OWNER:-nasiruddin93}/zylvexa-website:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: zylvexa-web
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+    # Loopback only: Nginx on the host is the only public entry point.
+    ports:
+      - "127.0.0.1:3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      # Optimized-image cache survives restarts and redeploys.
+      - image-cache:/app/.next/cache
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  image-cache:
