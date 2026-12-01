@@ -23,7 +23,6 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/zylvexa-website
   DEPLOY_DIR: /opt/zylvexa/frontend
 
 jobs:
@@ -45,6 +44,7 @@ jobs:
           else
             echo "tag=sha-${HEAD_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
           echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
@@ -68,7 +68,7 @@ jobs:
           context: .
           push: true
           # Pinned, immutable tag per commit — never deploy "latest".
-          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+          tags: ghcr.io/${{ steps.tag.outputs.owner }}/zylvexa-website:${{ steps.tag.outputs.tag }}
           build-args: |
             APP_VERSION=${{ steps.tag.outputs.tag }}
             NEXT_PUBLIC_SITE_URL=https://zylvexa.com
