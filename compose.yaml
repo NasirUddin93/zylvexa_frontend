@@ -1,6 +1,9 @@
-# Production service for the Contabo VPS (/opt/zylvexa/app).
-# The image tag is pinned per deployment by the deploy workflow via IMAGE_TAG.
-name: zylvexa
+# Production service for the Contabo VPS (/opt/zylvexa/frontend).
+# The deploy workflow uploads this file and pins the image via IMAGE_TAG.
+# Server-only secrets live in /opt/zylvexa/frontend/.env, including
+#   BACKEND_API_URL=http://zylvexa-backend:8080   (backend container, over the shared network)
+#   BACKEND_API_KEY=<same value as FRONTEND_API_KEY in the backend .env>
+name: zylvexa-frontend
 
 services:
   web:
@@ -11,8 +14,12 @@ services:
     environment:
       NODE_ENV: production
     # Loopback only: Nginx on the host is the only public entry point.
+    # 3100 on the host avoids clashing with other apps on the VPS that commonly use 3000.
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3100:3000"
+    # Shared with the backend stack (create once: docker network create zylvexa-net).
+    networks:
+      - zylvexa-net
     read_only: true
     tmpfs:
       - /tmp
@@ -39,6 +46,10 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+networks:
+  zylvexa-net:
+    external: true
 
 volumes:
   image-cache:

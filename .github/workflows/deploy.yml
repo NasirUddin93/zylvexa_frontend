@@ -1,6 +1,6 @@
 name: Deploy
 
-# Builds a pinned image, pushes it to GHCR and deploys it to the Contabo VPS.
+# Builds a pinned image, pushes it to GHCR and deploys it to the Contabo VPS (/opt/zylvexa/frontend).
 # Runs after CI succeeds on main, or manually (e.g. to roll back to a previous tag).
 
 on:
@@ -24,6 +24,7 @@ permissions:
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/zylvexa-website
+  DEPLOY_DIR: /opt/zylvexa/frontend
 
 jobs:
   build:
@@ -31,17 +32,20 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.tag.outputs.sha }}
     steps:
       - id: tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.image_tag }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
-          if [ -n "${{ github.event.inputs.image_tag }}" ]; then
-            echo "tag=${{ github.event.inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+          if [ -n "$INPUT_TAG" ]; then
+            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
             echo "skip_build=true" >> "$GITHUB_OUTPUT"
           else
-            SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
-            echo "tag=sha-${SHA::7}" >> "$GITHUB_OUTPUT"
-            echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+            echo "tag=sha-${HEAD_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
+          echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         if: steps.tag.outputs.skip_build != 'true'
@@ -71,32 +75,51 @@ jobs:
             NEXT_PUBLIC_GA_ID=${{ vars.NEXT_PUBLIC_GA_ID }}
             NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=${{ vars.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }}
             NEXT_PUBLIC_BING_SITE_VERIFICATION=${{ vars.NEXT_PUBLIC_BING_SITE_VERIFICATION }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.2.0
-        env:
-          IMAGE_TAG: ${{ needs.build.outputs.tag }}
-          GHCR_OWNER: ${{ github.repository_owner }}
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          sparse-checkout: compose.yaml
+          sparse-checkout-cone-mode: false
+
+      # Keep the server's compose file in sync with the repo (the .env next to it stays server-only).
+      - name: Upload compose.yaml
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           port: ${{ secrets.VPS_PORT || 22 }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
-          envs: IMAGE_TAG,GHCR_OWNER,GHCR_USER,GHCR_TOKEN
+          source: compose.yaml
+          target: ${{ env.DEPLOY_DIR }}
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          IMAGE_TAG: ${{ needs.build.outputs.tag }}
+          GHCR_OWNER: ${{ github.repository_owner }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_DIR: ${{ env.DEPLOY_DIR }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
+          envs: IMAGE_TAG,GHCR_OWNER,GHCR_USER,GHCR_TOKEN,DEPLOY_DIR
           script_stop: true
           script: |
             set -euo pipefail
-            cd /opt/zylvexa/app
+            cd "$DEPLOY_DIR"
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             export GHCR_OWNER="$(echo "$GHCR_OWNER" | tr '[:upper:]' '[:lower:]')"
 
@@ -108,8 +131,8 @@ jobs:
             docker compose up -d --remove-orphans web
 
             # Health check: wait up to ~60s for the new container.
-            for i in $(seq 1 20); do
-              if curl -fsS http://127.0.0.1:3000/api/health >/dev/null; then
+            for _ in $(seq 1 20); do
+              if curl -fsS http://127.0.0.1:3100/api/health >/dev/null; then
                 echo "$IMAGE_TAG" > .current-tag
                 [ -n "$PREVIOUS_TAG" ] && echo "$PREVIOUS_TAG" > .previous-tag
                 docker logout ghcr.io
@@ -120,6 +143,7 @@ jobs:
             done
 
             echo "Health check failed for $IMAGE_TAG"
+            docker compose logs --tail=80 web || true
             if [ -n "$PREVIOUS_TAG" ]; then
               echo "Rolling back to $PREVIOUS_TAG"
               IMAGE_TAG="$PREVIOUS_TAG" docker compose up -d web
@@ -129,7 +153,7 @@ jobs:
 
       - name: Public health check
         run: |
-          for i in $(seq 1 10); do
+          for _ in $(seq 1 10); do
             if curl -fsS https://zylvexa.com/api/health; then exit 0; fi
             sleep 6
           done
