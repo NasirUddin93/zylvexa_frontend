@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Clock, FileText, Mail, MapPin, MessageSquare, Phone } from "lucide-react";
+import { Clock, FileText, Mail, MapPin, MessageSquare, Phone, Share2 } from "lucide-react";
 import { ContactForm } from "@/components/forms/contact-form";
+import { SocialLinks, getSocialLinks } from "@/components/layout/social-links";
 import { PageHero } from "@/components/sections/page-hero";
 import { Section } from "@/components/sections/section";
 import { siteConfig } from "@/config/site";
@@ -60,6 +61,14 @@ export default function ContactPage() {
                     {siteConfig.contact.address}
                   </p>
                 ) : null}
+              </div>
+            ) : null}
+            {getSocialLinks().length > 0 ? (
+              <div className="rounded-2xl border border-border p-6">
+                <Share2 className="size-6 text-brand" aria-hidden="true" />
+                <h2 className="mt-4 text-lg font-semibold">Follow us</h2>
+                <p className="mt-1 text-sm text-muted-foreground">News, product updates and project stories.</p>
+                <SocialLinks tone="light" className="mt-4" />
               </div>
             ) : null}
             <div className="rounded-2xl border border-border p-6">

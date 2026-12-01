@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cacheLife } from "next/cache";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { Logo } from "@/components/layout/logo";
+import { SocialLinks } from "@/components/layout/social-links";
 import { footerNav, legalNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 
@@ -11,18 +12,7 @@ async function CopyrightYear() {
   return <>{new Date().getFullYear()}</>;
 }
 
-const socialLabels: Record<keyof typeof siteConfig.social, string> = {
-  linkedin: "LinkedIn",
-  github: "GitHub",
-  x: "X",
-  facebook: "Facebook",
-};
-
 export function SiteFooter() {
-  const socials = (Object.keys(siteConfig.social) as (keyof typeof siteConfig.social)[]).filter(
-    (key) => siteConfig.social[key],
-  );
-
   return (
     <footer className="bg-navy-900 text-white">
       <div className="container-page grid gap-12 py-16 lg:grid-cols-[1.3fr_2fr]">
@@ -52,22 +42,7 @@ export function SiteFooter() {
               {siteConfig.contact.address}
             </p>
           ) : null}
-          {socials.length > 0 ? (
-            <ul className="mt-6 flex flex-wrap gap-4 text-sm text-white/70">
-              {socials.map((key) => (
-                <li key={key}>
-                  <a
-                    href={siteConfig.social[key]}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-white"
-                  >
-                    {socialLabels[key]}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <SocialLinks className="mt-6" />
         </div>
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
           {footerNav.map((section) => (
@@ -87,7 +62,7 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-white/10">
-        <div className="container-page flex flex-col gap-4 py-6 text-sm text-white/60 sm:flex-row sm:items-center sm:justify-between">
+        <div className="container-page flex flex-col gap-4 pt-6 pb-24 text-sm text-white/60 sm:flex-row sm:items-center sm:justify-between sm:pr-24 sm:pb-6">
           <p>
             © <CopyrightYear /> {siteConfig.legalName}. All rights reserved.
           </p>
