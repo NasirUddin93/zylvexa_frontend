@@ -91,19 +91,20 @@ Flow: push to `main` → **CI** (lint, format, typecheck, unit, build, E2E) → 
 `sha-<commit>`, pushes it to GHCR, SSHes to the VPS, runs `docker compose up`, health-checks, and rolls back to
 the previous tag on failure. Re-deploy any earlier tag via _Run workflow_ with `image_tag`.
 
-### One-time server setup
+### Server layout
 
-1. Create a non-root deploy user with Docker access and SSH-key login only.
-2. `mkdir -p /opt/zylvexa/app /opt/zylvexa/nginx /opt/zylvexa/backups`
-3. Copy `compose.yaml` to `/opt/zylvexa/app/` and create `/opt/zylvexa/app/.env` with the server-only
-   variables from `.env.example` (`RESEND_API_KEY`, `CONTACT_FROM_EMAIL`, `CONTACT_TO_EMAIL`).
-4. Install a Cloudflare Origin Certificate at `/etc/ssl/cloudflare/zylvexa.com.{pem,key}`.
-5. Copy `nginx/zylvexa.conf` to `/etc/nginx/sites-available/`, symlink it into `sites-enabled`, then
-   `nginx -t && systemctl reload nginx`. Check port 3000 is free (existing G_POS services); if not, change the
-   published port in `compose.yaml` and the Nginx upstream together.
-6. Firewall: allow 80/443 only from [Cloudflare IP ranges](https://www.cloudflare.com/ips/), plus SSH.
-7. Cloudflare: proxied records for `zylvexa.com` and `www`, SSL mode **Full (strict)**, and a rate-limiting rule
-   on `/api/contact` and `/api/quote`.
+The full step-by-step plan (server setup, Nginx, TLS, secrets, rollback, backups) is in
+`../plan/deployment_plan.md`. In short:
+
+```
+/opt/zylvexa/
+├── frontend/   compose.yaml (synced by Deploy) + .env (BACKEND_API_URL, BACKEND_API_KEY)
+├── backend/    compose.yaml (synced by Deploy) + .env (Laravel, MySQL, FRONTEND_API_KEY)
+└── backups/    MySQL dumps (taken before every backend deploy + nightly)
+```
+
+- The site container listens on `127.0.0.1:3100`; host Nginx serves `zylvexa.com` with `nginx/zylvexa.conf`.
+- It reaches the backend privately at `http://zylvexa-backend:8080` over the `zylvexa-net` Docker network.
 
 ### GitHub configuration
 
