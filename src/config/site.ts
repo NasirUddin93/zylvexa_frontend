@@ -29,16 +29,18 @@ export const siteConfig = {
     careersEmail: "careers@zylvexa.com",
     // From the previous Globix Tech website. Leave a field empty to hide it.
     phone: "+880 1707-568468",
+    /** WhatsApp number in international format, digits only (wa.me links). Leave empty to hide the chat button. */
+    whatsapp: "8801707568468",
     address: "Uttara, Dhaka, Bangladesh",
     addressLocality: "Dhaka",
     addressCountry: "BD",
   },
   /** Social profiles. Only filled entries are rendered. */
   social: {
-    linkedin: "",
+    facebook: "https://www.facebook.com/zylvexa",
+    linkedin: "https://www.linkedin.com/company/zylvexa/",
     github: "",
     x: "",
-    facebook: "",
   },
   locale: "en_US",
 } as const;
