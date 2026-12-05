@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { cacheLife } from "next/cache";
+import { Suspense } from "react";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { Logo } from "@/components/layout/logo";
 import { SocialLinks } from "@/components/layout/social-links";
+import { ShopFooterSlot } from "@/components/shop/ShopFooterSlot";
 import { footerNav, legalNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 
@@ -43,6 +45,9 @@ export function SiteFooter() {
             </p>
           ) : null}
           <SocialLinks className="mt-6" />
+          <Suspense fallback={null}>
+            <ShopFooterSlot />
+          </Suspense>
         </div>
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
           {footerNav.map((section) => (
