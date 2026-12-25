@@ -17,19 +17,20 @@ import type { CheckoutOptions, CustomerAddress, CustomerUser, OrderDetail } from
 
 type CheckoutValues = z.infer<typeof checkoutSchema>;
 
+function createIdempotencyKey(): string {
+  // randomUUID only exists in secure contexts (HTTPS / localhost).
+  return typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `zx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function CheckoutView({ customer }: { customer: CustomerUser }) {
   const router = useRouter();
   const [options, setOptions] = useState<CheckoutOptions | null>(null);
   const [loading, setLoading] = useState(true);
   const [shippingAmount, setShippingAmount] = useState("0.00");
-  const [totalAmount, setTotalAmount] = useState("0.00");
+  const [totalAmount, setTotalAmount] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
-
-  const [idempotencyKey] = useState(() =>
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : "zx-checkout-session",
-  );
 
   const form = useForm<CheckoutValues>({
     resolver: zodResolver(checkoutSchema),
@@ -44,7 +45,7 @@ export function CheckoutView({ customer }: { customer: CustomerUser }) {
       payment_method_id: 0,
       order_notes: "",
       transaction_reference: "",
-      idempotency_key: idempotencyKey,
+      idempotency_key: "",
     },
   });
 
@@ -77,9 +78,13 @@ export function CheckoutView({ customer }: { customer: CustomerUser }) {
     }
   }, [form]);
 
+  // Next.js keeps this page's state when the customer navigates away, and re-runs effects when
+  // they return. Each visit needs its own key, otherwise the backend treats the next order as a
+  // repeat of the previous one. Retries within the same visit still share a key.
   useEffect(() => {
+    form.setValue("idempotency_key", createIdempotencyKey());
     void loadOptions();
-  }, [loadOptions]);
+  }, [form, loadOptions]);
 
   useEffect(() => {
     if (!selectedZoneId) return;
@@ -139,6 +144,9 @@ export function CheckoutView({ customer }: { customer: CustomerUser }) {
       return;
     }
 
+    // These belong to the order just placed; don't carry them into the next one.
+    form.setValue("order_notes", "");
+    form.setValue("transaction_reference", "");
     window.dispatchEvent(new Event("zylvexa:cart-updated"));
     router.push(`/checkout/success/${encodeURIComponent(json.data.order_number)}`);
   }
@@ -160,6 +168,9 @@ export function CheckoutView({ customer }: { customer: CustomerUser }) {
   }
 
   const symbol = options.currency_symbol || "৳";
+  const hasShippingZones = options.shipping_zones.length > 0;
+  const hasPaymentMethods = options.payment_methods.length > 0;
+  const canOrder = hasShippingZones && hasPaymentMethods;
   const activePaymentMethod = options.payment_methods.find((m) => m.id === selectedPaymentId);
 
   return (
@@ -267,6 +278,12 @@ export function CheckoutView({ customer }: { customer: CustomerUser }) {
                 <span className="text-sm font-semibold text-navy">{formatMoney(zone.charge, symbol)}</span>
               </label>
             ))}
+            {!hasShippingZones ? (
+              <p className="text-sm text-destructive">No delivery zones are available right now.</p>
+            ) : null}
+            {form.formState.errors.shipping_zone_id ? (
+              <p className="text-xs text-destructive">{form.formState.errors.shipping_zone_id.message}</p>
+            ) : null}
           </CardContent>
         </Card>
 
@@ -293,6 +310,12 @@ export function CheckoutView({ customer }: { customer: CustomerUser }) {
                 </div>
               </label>
             ))}
+            {!hasPaymentMethods ? (
+              <p className="text-sm text-destructive">No payment methods are available right now.</p>
+            ) : null}
+            {form.formState.errors.payment_method_id ? (
+              <p className="text-xs text-destructive">{form.formState.errors.payment_method_id.message}</p>
+            ) : null}
 
             {activePaymentMethod?.instructions ? (
               <div className="rounded-xl border border-brand/20 bg-accent/50 p-4 text-sm text-navy">
@@ -352,10 +375,19 @@ export function CheckoutView({ customer }: { customer: CustomerUser }) {
             </div>
           </div>
 
+          {!canOrder ? (
+            <p role="alert" className="text-sm text-destructive">
+              Online ordering is temporarily unavailable. Please{" "}
+              <Link href="/contact" className="font-semibold underline">
+                contact us
+              </Link>{" "}
+              to place your order.
+            </p>
+          ) : null}
           <Button
             type="submit"
             size="lg"
-            disabled={options.cart.has_stock_issues || form.formState.isSubmitting}
+            disabled={!canOrder || options.cart.has_stock_issues || form.formState.isSubmitting}
             className="w-full"
           >
             <ShieldCheck className="size-4" aria-hidden="true" />

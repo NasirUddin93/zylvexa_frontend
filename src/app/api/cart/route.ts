@@ -21,7 +21,9 @@ export async function POST(request: Request) {
   }
 
   const { customerToken, cartToken: existingCartToken } = await readShopCookies();
-  const cartToken = customerToken ? existingCartToken : (existingCartToken ?? crypto.randomUUID());
+  // Always send a cart token: the login cookie may be expired or revoked, and the backend then
+  // falls back to the guest cart. For a valid login it uses the customer's cart and ignores this.
+  const cartToken = existingCartToken ?? crypto.randomUUID();
   const ip = getClientIp(request.headers);
 
   const result = await callShopBackend<CartSummary>("/api/v1/shop/cart/items", {
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
   });
 
   const response = relayBackendResult(result);
-  if (result.ok && !customerToken && cartToken && cartToken !== existingCartToken) {
+  if (result.ok && cartToken !== existingCartToken) {
     response.cookies.set(CART_TOKEN_COOKIE, cartToken, cookieOptions());
   }
 
